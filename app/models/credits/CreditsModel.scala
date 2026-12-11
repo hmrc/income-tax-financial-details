@@ -25,7 +25,8 @@ case class CreditsModel(availableCreditForRepayment: BigDecimal,
                         totalCredit: BigDecimal,
                         firstPendingAmountRequested: Option[BigDecimal],
                         secondPendingAmountRequested: Option[BigDecimal],
-                        transactions: List[Transaction]
+                        transactions: List[Transaction],
+                        dunningLockExists: Option[Boolean] = None
                         )
 
 object CreditsModel {
@@ -78,6 +79,17 @@ object CreditsModel {
     })
   }
 
+  private val informalStandOver = "Stand over order"
+  private val formalStandOver = "Formal Standover"
+
+  // Checked across all financial details returned by the downstream call, independent of whether a given
+  // charge is included in `transactions` (e.g. ones whose mainTransaction cannot be mapped to a credit type).
+  private def hasDunningLock(chargesResponse: ChargesHipResponse): Boolean = {
+    chargesResponse.financialDetails.exists(
+      _.items.exists(_.exists(item => item.dunningLock.contains(informalStandOver) || item.dunningLock.contains(formalStandOver)))
+    )
+  }
+
   def fromHipChargesResponse(chargesResponse: ChargesHipResponse): CreditsModel = {
     CreditsModel(
       chargesResponse.balanceDetails.totalCreditAvailableForRepayment.map(_.abs).getOrElse(0.0),
@@ -86,7 +98,8 @@ object CreditsModel {
       chargesResponse.balanceDetails.totalCredit.map(_.abs).getOrElse(0.0),
       chargesResponse.balanceDetails.firstPendingAmountRequested.map(_.abs),
       chargesResponse.balanceDetails.secondPendingAmountRequested.map(_.abs),
-      getCreditTransactionsForHip(chargesResponse) :++ createPendingRefundTransactionsForHip(chargesResponse)
+      getCreditTransactionsForHip(chargesResponse) :++ createPendingRefundTransactionsForHip(chargesResponse),
+      dunningLockExists = Some(hasDunningLock(chargesResponse))
     )
   }
 
