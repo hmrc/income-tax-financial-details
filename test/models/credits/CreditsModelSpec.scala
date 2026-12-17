@@ -170,4 +170,55 @@ class CreditsModelSpec extends TestSupport with Matchers {
       creditsModel.transactions.isEmpty shouldBe true
     }
   }
+
+  "dunningLockExists" should {
+
+    "be Some(false) when no charges have a dunning lock" in {
+      val chargesResponse = AChargesResponse()
+        .withCutoverCredit("CUTOVER01", LocalDate.of(2024, 6, 20), -100.0)
+        .get()
+
+      CreditsModel.fromHipChargesResponse(chargesResponse).dunningLockExists shouldBe Some(false)
+    }
+
+    "be Some(true) when a charge included in transactions has an informal stand over dunning lock" in {
+      val chargesResponse = AChargesResponse()
+        .withCustomMainTransaction(
+          transactionId = "CUTOVER01",
+          dueDate = LocalDate.of(2024, 6, 20),
+          outstandingAmount = -100.0,
+          mainType = Some("ITSA Cutover Credits"),
+          mainTransaction = Some("6110"),
+          dunningLock = Some("Stand over order"))
+        .get()
+
+      CreditsModel.fromHipChargesResponse(chargesResponse).dunningLockExists shouldBe Some(true)
+    }
+
+    "be Some(true) when a charge included in transactions has a formal stand over dunning lock" in {
+      val chargesResponse = AChargesResponse()
+        .withCustomMainTransaction(
+          transactionId = "CUTOVER01",
+          dueDate = LocalDate.of(2024, 6, 20),
+          outstandingAmount = -100.0,
+          mainType = Some("ITSA Cutover Credits"),
+          mainTransaction = Some("6110"),
+          dunningLock = Some("Formal Standover"))
+        .get()
+
+      CreditsModel.fromHipChargesResponse(chargesResponse).dunningLockExists shouldBe Some(true)
+    }
+
+    "be Some(true) when a charge with a dunning lock is dropped from transactions " +
+      "because its mainTransaction cannot be mapped to a credit type" in {
+      val chargesResponse = AChargesResponse()
+        .withDunningLockedCharge("ID1", LocalDate.of(2024, 6, 20), -100.0)
+        .get()
+
+      val creditsModel = CreditsModel.fromHipChargesResponse(chargesResponse)
+
+      creditsModel.transactions.isEmpty shouldBe true
+      creditsModel.dunningLockExists shouldBe Some(true)
+    }
+  }
 }

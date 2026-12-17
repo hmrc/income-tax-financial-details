@@ -90,7 +90,7 @@ case class AChargesResponse(model: ChargesHipResponse =
     withCustomMainTransaction(transactionId, dueDate, outstandingAmount, Some("Payment"), Some("0060"), Some(effectiveDateOfPayment))
   }
 
-  def withCustomMainTransaction(transactionId: String, dueDate: LocalDate, outstandingAmount: BigDecimal, mainType: Option[String], mainTransaction: Option[String], effectiveDateOfPayment: Option[LocalDate] = None) = {
+  def withCustomMainTransaction(transactionId: String, dueDate: LocalDate, outstandingAmount: BigDecimal, mainType: Option[String], mainTransaction: Option[String], effectiveDateOfPayment: Option[LocalDate] = None, dunningLock: Option[String] = None) = {
     val documentAndFinancialDetails = details(
       transactionId = transactionId,
       taxYear = dueDate.getYear,
@@ -99,8 +99,13 @@ case class AChargesResponse(model: ChargesHipResponse =
       originalAmount = -1000.0,
       outstandingAmount = outstandingAmount,
       dueDate = dueDate,
-      effectiveDateOfPayment = effectiveDateOfPayment)
+      effectiveDateOfPayment = effectiveDateOfPayment,
+      dunningLock = dunningLock)
     addToModel(documentAndFinancialDetails)
+  }
+
+  def withDunningLockedCharge(transactionId: String, dueDate: LocalDate, outstandingAmount: BigDecimal, dunningLock: String = "Stand over order") = {
+    withCustomMainTransaction(transactionId, dueDate, outstandingAmount, mainType = None, mainTransaction = None, dunningLock = Some(dunningLock))
   }
 
   def get(): ChargesHipResponse = model
@@ -112,7 +117,8 @@ case class AChargesResponse(model: ChargesHipResponse =
                       originalAmount: BigDecimal,
                       outstandingAmount: BigDecimal,
                       dueDate: LocalDate,
-                      effectiveDateOfPayment: Option[LocalDate]
+                      effectiveDateOfPayment: Option[LocalDate],
+                      dunningLock: Option[String] = None
                      ): (DocumentDetailHip, FinancialDetailHip) = {
 
     val dd = DocumentDetailHip(
@@ -153,7 +159,7 @@ case class AChargesResponse(model: ChargesHipResponse =
       mainType = mainType,
       mainTransaction = mainTransaction,
       accruedInterest = None,
-      items = None
+      items = dunningLock.map(lock => Seq(SubItemHip.empty.copy(dunningLock = Some(lock))))
     )
 
     (dd, fd)
